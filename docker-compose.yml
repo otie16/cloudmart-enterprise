@@ -1,0 +1,91 @@
+services:
+  auth-db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: auth_db, POSTGRES_USER: auth_user, POSTGRES_PASSWORD: change-me-auth}
+    volumes: [auth_data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U auth_user -d auth_db"], interval: 5s, timeout: 3s, retries: 15}
+
+  product-db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: product_db, POSTGRES_USER: product_user, POSTGRES_PASSWORD: change-me-products}
+    volumes: [product_data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U product_user -d product_db"], interval: 5s, timeout: 3s, retries: 15}
+
+  order-db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: order_db, POSTGRES_USER: order_user, POSTGRES_PASSWORD: change-me-orders}
+    volumes: [order_data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U order_user -d order_db"], interval: 5s, timeout: 3s, retries: 15}
+
+  payment-db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: payment_db, POSTGRES_USER: payment_user, POSTGRES_PASSWORD: change-me-payments}
+    volumes: [payment_data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U payment_user -d payment_db"], interval: 5s, timeout: 3s, retries: 15}
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_data:/data]
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 15}
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment: {RABBITMQ_DEFAULT_USER: cloudmart, RABBITMQ_DEFAULT_PASS: change-me-rabbit}
+    ports: ["15672:15672"]
+    volumes: [rabbitmq_data:/var/lib/rabbitmq]
+    healthcheck: {test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"], interval: 10s, timeout: 5s, retries: 10}
+
+  auth-service:
+    build: ./services/auth
+    env_file: .env
+    environment: 
+     DATABASE_URL: ${AUTH_DATABASE_URL}
+     SERVICE_NAME: auth-service
+    ports: ["8001:8000"]
+    depends_on: {auth-db: {condition: service_healthy}}
+    restart: unless-stopped
+
+  product-service:
+    build: ./services/products
+    env_file: .env
+    environment: 
+     DATABASE_URL: ${PRODUCT_DATABASE_URL}
+     SERVICE_NAME: product-service
+    ports: ["8002:8000"]
+    depends_on: {product-db: {condition: service_healthy}, redis: {condition: service_healthy}}
+    restart: unless-stopped
+
+  order-service:
+    build: ./services/orders
+    env_file: .env
+    environment: 
+     DATABASE_URL: ${ORDER_DATABASE_URL}
+     SERVICE_NAME: order-service
+    ports: ["8003:8000"]
+    depends_on: {order-db: {condition: service_healthy}, rabbitmq: {condition: service_healthy}}
+    restart: unless-stopped
+  payment-service:
+    build: ./services/payments
+    env_file: .env
+    environment: 
+     DATABASE_URL: ${PAYMENT_DATABASE_URL}
+     SERVICE_NAME: payment-service
+    ports: ["8004:8000"]
+    depends_on: {payment-db: {condition: service_healthy}, rabbitmq: {condition: service_healthy}}
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    ports: ["5173:5173"]
+    environment:
+      VITE_AUTH_API: http://localhost:8001
+      VITE_PRODUCT_API: http://localhost:8002
+      VITE_ORDER_API: http://localhost:8003
+    depends_on: [auth-service, product-service, order-service]
+volumes:
+  auth_data:
+  product_data:
+  order_data:
+  payment_data:
+  redis_data:
+  rabbitmq_data:

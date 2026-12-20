@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  namespace: cloudmart
+  labels: {app.kubernetes.io/name: order-service}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: order-service}
+  template:
+    metadata:
+      labels: {app: order-service}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: order-service
+          image: ACCOUNT_ID.dkr.ecr.AWS_REGION.amazonaws.com/cloudmart/order-service:IMAGE_TAG
+          imagePullPolicy: IfNotPresent
+          ports: [{name: http, containerPort: 8000}]
+          envFrom:
+            - secretRef: {name: cloudmart-orders-secrets}
+          env:
+            - name: SERVICE_NAME
+              value: order-service
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+  namespace: cloudmart
+spec:
+  type: ClusterIP
+  selector: {app: order-service}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
