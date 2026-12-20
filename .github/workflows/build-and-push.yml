@@ -72,11 +72,12 @@ jobs:
         with:
           version: latest
 
-      - name: Scan image with Trivy
+      - name: Security Gate - Trivy Vulnerability Scan
         run: |
-          trivy image \
+            trivy image \
             --scanners vuln \
-            --severity HIGH,CRITICAL \
+            --severity CRITICAL \
+            --exit-code 1 \
             --format table \
             --output trivy-report.txt \
             "${{ steps.image.outputs.uri }}:${{ steps.image.outputs.tag }}"
