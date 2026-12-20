@@ -4,14 +4,14 @@ from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, String, Numeric, Integer, DateTime, JSON
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
-from jose import jwt, JWTError
+import jwt
 import httpx
 from prometheus_fastapi_instrumentator import Instrumentator
 
 engine=create_engine(os.environ["DATABASE_URL"],pool_pre_ping=True)
 Session=sessionmaker(bind=engine)
 JWT_SECRET=os.environ["JWT_SECRET"]
-ALGORITHM=os.getenv("JWT_ALGORITHM","HS256")
+ALGORITHM = "HS256"
 PRODUCT_URL=os.getenv("PRODUCT_SERVICE_URL","http://product-service:8000")
 PAYMENT_URL=os.getenv("PAYMENT_SERVICE_URL","http://payment-service:8000")
 class Base(DeclarativeBase):pass
@@ -42,11 +42,20 @@ def ready():
         return {"status":"ready"}
     except Exception:raise HTTPException(503,"database unavailable")
 def authenticated_user(authorization):
-    if not authorization or not authorization.startswith("Bearer "):raise HTTPException(401,"Bearer token required")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Bearer token required")
+
     try:
-        claims=jwt.decode(authorization.split(" ",1)[1],JWT_SECRET,algorithms=[ALGORITHM])
+        claims = jwt.decode(
+            authorization.split(" ", 1)[1],
+            JWT_SECRET,
+            algorithms=["HS256"],
+            options={"require": ["sub", "exp"]}
+        )
         return int(claims["sub"])
-    except (JWTError,KeyError,ValueError):raise HTTPException(401,"Invalid or expired token")
+
+    except (jwt.InvalidTokenError, KeyError, ValueError):
+        raise HTTPException(401, "Invalid or expired token")
 @app.post("/orders",status_code=201)
 def create_order(data:OrderIn,authorization:str|None=Header(default=None)):
     user_id=authenticated_user(authorization)
